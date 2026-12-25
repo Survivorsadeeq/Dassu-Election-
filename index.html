@@ -40,6 +40,7 @@ ${me?'':`<input id="em" type="email" placeholder="Email"><input id="pw" type="pa
 <button onclick="register(this)">Send for approval</button>`;
 function show(){$('app').innerHTML=`<h2>Sign in</h2>${creds()}<button onclick="auth()">Sign in</button>
 <p>New here?</p><button onclick="$('app').innerHTML=form()">Create student account</button>
+<button onclick="candForm()">Register as a candidate</button>
 <button onclick="staffForm()">Create ICC or observer account</button><div id="adm"></div><div id="ballot"></div>`}
 function staffForm(){$('app').innerHTML=`<h2>ICC or observer account</h2>${creds()}<small>${RULE}</small><button onclick="staff()">Create account</button><button onclick="load()">Back</button>`}
 async function staff(){
@@ -59,6 +60,7 @@ async function load(){
   if(!admin&&observer) h+=`<p>You are signed in as ${esc(observer.role)}. You can watch, but not change anything.</p>`;
   else if(!admin&&!voter) h+=form();
   else if(!admin&&!voter.approved) h+=`<p>Your documents are waiting for ICC approval. Check back soon.</p>`;
+  if(!admin&&!observer) h+=`<button onclick="candForm()">Register as a candidate</button>`;
   $('app').innerHTML=h+'<div id="adm"></div><div id="ballot"></div>';
   if(admin) await adminPanel(); else if(observer) await register_view();
   await ballot();
@@ -81,6 +83,25 @@ async function upload(bucket,file){
   ok(await db.storage.from(bucket).upload(path,blob,{contentType:'image/jpeg'}));
   return path;
 }
+function candForm(){$('app').innerHTML=`<h2>Register as a candidate</h2><input id="sn" placeholder="Screening number"><input id="cn" placeholder="Full name">${file('cf','Your picture')}
+${me?'':`${creds()}<input id="p2" type="password" placeholder="Repeat password"><small>${RULE}. Already have an account? Go back and sign in first.</small>`}
+<button onclick="addCand(this)">Register</button><button onclick="load()">Back</button>`}
+async function addCand(b){
+  const num=$('sn').value.trim(),nm=$('cn').value.trim(),f=$('cf').files[0];
+  if(!num||!nm||!f) return alert('Enter your screening number, name and picture');
+  if(!me&&!strong($('pw').value)) return alert(RULE);
+  if(!me&&$('pw').value!==$('p2').value) return alert('The passwords do not match');
+  b.disabled=true;
+  try{
+    if(!me){me=ok(await db.auth.signUp({email:$('em').value.trim(),password:$('pw').value})).session?.user;
+      if(!me) return alert('Check your email to confirm, then sign in.')}
+    ok(await db.rpc('claim_number',{num}));
+    const url=db.storage.from('photos').getPublicUrl(await upload('photos',f)).data.publicUrl;
+    ok(await db.rpc('register_candidate',{num,nm,url}));
+    alert('You are registered as a candidate');load();
+  }finally{b.disabled=false}
+}
+
 async function register(b){
   const nm=$('nm').value.trim(),rg=$('rg').value.trim();
   const school=$('in').value.startsWith('Other')?$('ot').value.trim():$('in').value;
@@ -105,10 +126,12 @@ async function adminPanel(){
   let h=`<h2>ICC panel</h2><button onclick="setOpen(${!s.voting_open})">${s.voting_open?'Close':'Open'} voting</button>
     <input id="pos" placeholder="New position, e.g. President"><button onclick="addPos()">Add position</button>
     <select id="cp">${p.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>
-    <input id="cn" placeholder="Candidate name"><input id="cf" type="file" accept="image/*"><button onclick="addCand()">Add candidate</button>
+    <input id="num" placeholder="Screening number for this position"><button onclick="addNum()">Add screening number</button>
     <h2>Observers and committee</h2><input id="oe" type="email" placeholder="Their account email">
     <select id="or"><option>Observer</option><option>Committee member</option></select><button onclick="addObs()">Add or change</button>`;
   for(const o of ok(await db.from('observers').select())) h+=`<p>${esc(o.email)} (${o.role})</p><button onclick="removeObs('${o.user_id}')">Remove</button>`;
+  h+='<h2>Screening numbers</h2>';
+  for(const n of ok(await db.from('screening_numbers').select().order('position_id'))) h+=`<p>${esc(n.number)}, ${esc(p.find(x=>x.id==n.position_id)?.name||'')} (${n.candidate_id?'used':'not used'})</p>${n.candidate_id?'':`<button data-n="${esc(n.number)}" onclick="removeNum(this.dataset.n)">Remove</button>`}`;
   h+='<h2>Waiting for approval</h2>';
   for(const v of w){
     const u=ok(await db.storage.from('docs').createSignedUrls([v.admission_path,v.receipt_path,v.passport_path],3600));
@@ -119,11 +142,8 @@ async function adminPanel(){
 }
 async function setOpen(v){if(confirm((v?'Open':'Close')+' voting?')){ok(await db.from('settings').update({voting_open:v}).eq('id',1));load()}}
 async function addPos(){ok(await db.from('positions').insert({name:$('pos').value.trim()}));load()}
-async function addCand(){
-  const path=await upload('photos',$('cf').files[0]);
-  ok(await db.from('candidates').insert({position_id:$('cp').value,name:$('cn').value.trim(),photo_url:db.storage.from('photos').getPublicUrl(path).data.publicUrl}));
-  load();
-}
+async function addNum(){ok(await db.from('screening_numbers').insert({number:$('num').value.trim().toUpperCase(),position_id:$('cp').value}));load()}
+async function removeNum(n){if(confirm('Remove this number?')){ok(await db.from('screening_numbers').delete().eq('number',n));load()}}
 async function addObs(){ok(await db.rpc('add_observer',{e:$('oe').value,r:$('or').value}));load()}
 async function removeObs(id){if(confirm('Remove this person?')){ok(await db.from('observers').delete().eq('user_id',id));load()}}
 async function decide(id,yes){
