@@ -41,7 +41,7 @@ ${me?'':`<input id="em" type="email" placeholder="Email"><input id="pw" type="pa
 function show(){$('app').innerHTML=`<h2>Sign in</h2>${creds()}<button onclick="auth()">Sign in</button>
 <p>New here?</p><button onclick="$('app').innerHTML=form()">Create student account</button>
 <button onclick="candForm()">Register as a candidate</button>
-<button onclick="staffForm()">Create ICC or observer account</button><div id="adm"></div><div id="ballot"></div>`}
+<button onclick="staffForm()">Create ICC or observer account</button>`}
 function staffForm(){$('app').innerHTML=`<h2>ICC or observer account</h2>${creds()}<small>${RULE}</small><button onclick="staff()">Create account</button><button onclick="load()">Back</button>`}
 async function staff(){
   if(!strong($('pw').value)) return alert(RULE);
@@ -52,7 +52,7 @@ async function staff(){
 async function load(){
   me=(await db.auth.getSession()).data.session?.user;
   voter=admin=observer=null;
-  if(!me){show();await ballot();return}
+  if(!me){show();return}
   admin=ok(await db.rpc('is_admin'));
   voter=ok(await db.from('voters').select().eq('id',me.id).maybeSingle());
   observer=ok(await db.from('observers').select().eq('user_id',me.id).maybeSingle());
@@ -61,9 +61,10 @@ async function load(){
   else if(!admin&&!voter) h+=form();
   else if(!admin&&!voter.approved) h+=`<p>Your documents are waiting for ICC approval. Check back soon.</p>`;
   if(!admin&&!observer) h+=`<button onclick="candForm()">Register as a candidate</button>`;
-  $('app').innerHTML=h+'<div id="adm"></div><div id="ballot"></div>';
+  const canSee=admin||observer||voter?.approved;
+  $('app').innerHTML=h+'<div id="adm"></div>'+(canSee?'<div id="ballot"></div>':'');
   if(admin) await adminPanel(); else if(observer) await register_view();
-  await ballot();
+  if(canSee) await ballot();
 }
 async function auth(){ok(await db.auth.signInWithPassword({email:$('em').value.trim(),password:$('pw').value}));load()}
 async function register_view(){
@@ -154,7 +155,7 @@ async function decide(id,yes){
 async function ballot(){
   const [p,c,r,s,m]=(await Promise.all([db.from('positions').select().order('id'),db.from('candidates').select().order('id'),
     db.rpc('results'),db.from('settings').select().single(),me?db.from('votes').select().eq('voter_id',me.id):{data:[]}])).map(ok);
-  $('ballot').innerHTML=`<p><b>Voting is ${s.voting_open?'open':'closed'}.</b> Results update every 30 seconds.</p>`+p.map(x=>{
+  $('ballot').innerHTML=`<p><b>Voting is ${s.voting_open?'open':'closed'}.</b> Results update every 30 seconds.</p>`+p.filter(x=>c.some(y=>y.position_id==x.id)).map(x=>{
     const list=c.filter(y=>y.position_id==x.id),n=y=>+(r.find(z=>z.candidate_id==y.id)?.total||0),sum=list.reduce((a,y)=>a+n(y),0);
     const done=m.find(v=>v.position_id==x.id);
     return `<h2>${esc(x.name)}</h2>`+list.map(y=>`<div class="c"><img src="${esc(y.photo_url)}" alt=""><div><b>${esc(y.name)}</b><br>${n(y)} votes<progress value="${n(y)}" max="${sum||1}"></progress>
