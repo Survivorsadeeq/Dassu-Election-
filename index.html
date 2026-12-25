@@ -32,14 +32,14 @@ const creds=()=>`<input id="em" type="email" placeholder="Email"><input id="pw" 
 const strong=p=>p.length>=8&&/[a-z]/.test(p)&&/[A-Z]/.test(p)&&/\d/.test(p)&&/[^A-Za-z0-9]/.test(p);
 const RULE='Password needs 8+ characters with a capital letter, small letter, number and symbol';
 const file=(id,label)=>`<label>${label}<input id="${id}" type="file" accept="image/*"></label>`;
-const form=()=>`<h2>Create student account</h2><input id="nm" placeholder="Full name">
+const studentForm=()=>`<h2>Create student account</h2><input id="nm" placeholder="Full name">
 <select id="in"><option value="">Select your institution</option>${SCHOOLS.map(x=>`<option>${x}</option>`).join('')}</select>
 <input id="ot" placeholder="Institution name, if Other"><input id="rg" placeholder="Registration number">
 ${file('ad','Admission letter (photo)')}${file('rc','Current registration receipt (photo)')}${file('pp','Passport photograph')}
 ${me?'':`<input id="em" type="email" placeholder="Email"><input id="pw" type="password" placeholder="Strong password"><input id="p2" type="password" placeholder="Repeat password"><small>${RULE}</small>`}
 <button onclick="register(this)">Send for approval</button>`;
 function show(){$('app').innerHTML=`<h2>Sign in</h2>${creds()}<button onclick="auth()">Sign in</button>
-<p>New here?</p><button onclick="$('app').innerHTML=form()">Create student account</button>
+<p>New here?</p><button onclick="$('app').innerHTML=studentForm()">Create student account</button>
 <button onclick="candForm()">Register as a candidate</button>
 <button onclick="staffForm()">Create ICC or observer account</button>`}
 function staffForm(){$('app').innerHTML=`<h2>ICC or observer account</h2>${creds()}<small>${RULE}</small><button onclick="staff()">Create account</button><button onclick="load()">Back</button>`}
@@ -58,7 +58,7 @@ async function load(){
   observer=ok(await db.from('observers').select().eq('user_id',me.id).maybeSingle());
   let h=`<p>${esc(me.email)}</p><button onclick="db.auth.signOut().then(load)">Sign out</button>`;
   if(!admin&&observer) h+=`<p>You are signed in as ${esc(observer.role)}. You can watch, but not change anything.</p>`;
-  else if(!admin&&!voter) h+=form();
+  else if(!admin&&!voter) h+=studentForm();
   else if(!admin&&!voter.approved) h+=`<p>Your documents are waiting for ICC approval. Check back soon.</p>`;
   if(!admin&&!observer) h+=`<button onclick="candForm()">Register as a candidate</button>`;
   const canSee=admin||observer||voter?.approved;
