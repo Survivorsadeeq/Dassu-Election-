@@ -54,7 +54,8 @@ const studentForm=()=>`<h2>Create student account</h2><input id="nm" placeholder
 ${file('ad','Admission letter (photo)')}${file('rc','Current registration receipt (photo)')}${file('pp','Passport photograph')}
 ${me?'':`<input id="em" type="email" placeholder="Email"><input id="pw" type="password" placeholder="Strong password"><input id="p2" type="password" placeholder="Repeat password"><small>${RULE}</small>`}
 <button onclick="register(this)">Send for approval</button>`;
-function show(){$('app').innerHTML=`<h2>Sign in</h2>${creds()}<button onclick="auth()">Sign in</button>
+function showResults(){location.hash='results';$('app').innerHTML=`<h2>Live results</h2><button onclick="location.hash='';load()">Back</button><div id="ballot">Loading…</div>`;ballot()}
+function show(){$('app').innerHTML=`<button onclick="showResults()">View live results</button><h2>Sign in</h2>${creds()}<button onclick="auth()">Sign in</button>
 <p>New here?</p><button onclick="$('app').innerHTML=studentForm()">Create student account</button>
 <button onclick="candForm()">Register as a candidate</button>
 <button onclick="staffForm()">Create ICC or observer account</button>`}
@@ -186,6 +187,6 @@ async function ballot(){
   }).join('');
 }
 async function vote(id){if(confirm('Cast this vote? You cannot change it.')){ok(await db.rpc('cast_vote',{c:id}));ballot()}}
-if(ready){load();setInterval(()=>$('ballot')&&ballot(),30000)}
+if(ready){location.hash==='#results'?showResults():load();setInterval(()=>$('ballot')&&ballot(),30000)}
 else $('app').textContent='The app is not connected to its database yet. Add the Supabase URL and key to this file.';
 </script></body></html>
